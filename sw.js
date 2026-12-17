@@ -1,6 +1,6 @@
 // Web 版の裏方。(1) アプリ本体を覚えてオフラインでも開けるようにする (2) 素材の画像と音を、ブラウザの中の保存場所から渡す
-const CACHE = 'dm-console-e93403da47e9'
-const FILES = ["assets/bundler-Dl2w32yr.js","assets/index-D49GFY9G.css","assets/index-DjgfGA_G.js","assets/main-DtU02196.js","assets/main-DvzHOg_g.css","assets/sqlite.worker-aTr1pN02.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","assets/sqlite3-worker1-Bs7hAJ0B.js","icon.png","index.html","manifest.webmanifest","peerjs.min.js","player.html"]
+const CACHE = 'dm-console-4bef79a11443'
+const FILES = ["assets/bundler-BVXrOlk6.js","assets/index-CWf6oiq5.js","assets/index-D49GFY9G.css","assets/main-DD4-Fwma.js","assets/main-DPsR7t3f.css","assets/sqlite.worker-aTr1pN02.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","assets/sqlite3-worker1-Bs7hAJ0B.js","icon.png","index.html","manifest.webmanifest","peerjs.min.js","player.html"]
 const BASE = new URL('./', self.location.href).href
 
 self.addEventListener('install', (e) => {
@@ -8,7 +8,9 @@ self.addEventListener('install', (e) => {
 })
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('dm-console-') && k !== CACHE) await caches.delete(k)
+    // 1つ前の版は残す（開いている途中の古い画面が、残りのファイルを読めるように）
+    const old = (await caches.keys()).filter((k) => k.startsWith('dm-console-') && k !== CACHE)
+    for (const k of old.slice(0, -1)) await caches.delete(k)
     await self.clients.claim()
   })())
 })
@@ -16,7 +18,7 @@ self.addEventListener('fetch', (e) => {
   const url = e.request.url.split(/[?#]/)[0]
   if (e.request.method !== 'GET' || !url.startsWith(BASE)) return
   if (url.startsWith(`${BASE}asset/`)) { e.respondWith(asset(e.request, url)); return }
-  e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(url === BASE ? `${BASE}index.html` : url)) ?? fetch(e.request)))
+  e.respondWith(caches.open(CACHE).then(async (c) => (await c.match(url === BASE ? `${BASE}index.html` : url)) ?? (await caches.match(url)) ?? fetch(e.request)))
 })
 
 const TYPES = {
