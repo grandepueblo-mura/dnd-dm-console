@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="mobile-web-app-capable" content="yes">
+
+<link rel="stylesheet" href="fonts/tome.css">
+<link rel="icon" href="icon.png">
+<title>プレイヤー表示</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: #ece3d2; overflow: hidden; overscroll-behavior: none;
+    font-family: 'Noto Sans JP', 'Yu Gothic UI', system-ui, sans-serif; user-select: none; -webkit-user-select: none; }
+  /* 画面を消さないための真っ黒な動画。いちばん奥に敷く */
+  #awake { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+  
+  :root { --ink: #35200f; --ink-soft: #6b4a26; --rule: #7a5426; --gold: #e7c777;
+    --pc: #24466b; --monster: #8d2418; --other: #4d5a24;
+    --serif: Tome, 'Noto Serif JP', 'Noto Serif CJK JP', 'Yu Mincho', 'Hiragino Mincho ProN', serif;
+    --parch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='a' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.011 .014' numOctaves='5' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .25 0 0 0 0 .08 1.5 0 0 0 -.52'/%3E%3C/filter%3E%3Cfilter id='b' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .55' numOctaves='2' seed='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .33 0 0 0 0 .19 0 0 0 0 .06 .9 0 0 0 -.4'/%3E%3C/filter%3E%3Crect width='520' height='520' fill='%23e6cf9c'/%3E%3Crect width='520' height='520' filter='url(%23a)'/%3E%3Crect width='520' height='520' filter='url(%23b)'/%3E%3C/svg%3E");
+    --wood: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='600'%3E%3Cfilter id='a' x='0' y='0' width='1' height='1'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .11' numOctaves='4' seed='11' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .03 0 0 0 0 .015 0 0 0 0 0 2.6 0 0 0 -.85'/%3E%3C/filter%3E%3Crect width='900' height='600' fill='%234a2c17'/%3E%3Crect width='900' height='600' filter='url(%23a)'/%3E%3C/svg%3E"); }
+  .k-pc { --dye: var(--pc); }
+  .k-monster { --dye: var(--monster); }
+  .k-other { --dye: var(--other); }
+  /* 待機画像。端まで見えるように出し、余ったところは同じ絵をぼかして埋める */
+  #idle { position: fixed; inset: 0; overflow: hidden; animation: appear .8s both; }
+  #idle > * { position: absolute; inset: 0; width: 100%; height: 100%; -webkit-user-drag: none; }
+  #idle .back { object-fit: cover; filter: blur(28px) brightness(.45); transform: scale(1.12); }
+  #idle .front { object-fit: contain; }
+  @keyframes appear { from { opacity: 0; } }
+  #main { position: fixed; inset: 0; display: flex; flex-direction: column; }
+  #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  #pic { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; -webkit-user-drag: none; }
+
+  /* ---- 戦闘画面: 木の卓の上の羊皮紙。上に手番の順の札、下に手番の人の一枚 ---- */
+  #main.battle { --h: 40vh; background: radial-gradient(90% 90% at 50% 45%, transparent 30%, rgba(8, 4, 1, .75)), var(--wood); font-family: var(--serif); color: var(--ink); }
+  /* 破れた縁の紙。形（--torn）は JS が作る。焦げた縁 → 紙の順に重ねる */
+  .paper { position: absolute; inset: 0; background: #5f3a17; clip-path: var(--torn); }
+  .paper::after { content: ''; position: absolute; inset: 2px; clip-path: var(--torn); background: var(--parch); box-shadow: inset 0 0 var(--burn, 16px) rgba(95, 52, 14, .75); }
+
+  #flags { position: relative; z-index: 2; flex: none; display: flex; gap: clamp(6px, .9vw, 13px); align-items: flex-start;
+    height: var(--h); padding: 1.2vh 16px 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  #flags::before, #flags::after { content: ''; margin: auto; }
+  #flags::-webkit-scrollbar { display: none; }
+  .flag { position: relative; flex: 0 1 calc(var(--h) * .43 + 16px); min-width: 100px; max-width: 190px; min-height: calc(var(--h) * .8); display: flex; flex-direction: column; padding: 8px 8px 10px;
+    transition: min-height .5s cubic-bezier(.2, 1.3, .4, 1), filter .4s; filter: brightness(.78) saturate(.9); container-type: inline-size; }
+  .flag.active { min-height: calc(var(--h) * .95); filter: none; }
+  .flag > * { position: relative; }
+  .flag > .paper { position: absolute; }
+  /* 絵は正方形。正方形や丸の絵は端まで見える（縦長の立ち絵は上のほうを出す） */
+  .flag .face { width: 100%; aspect-ratio: 1; flex: none; object-fit: cover; object-position: 50% 0; display: block; mix-blend-mode: multiply; }
+  .flag .face.letter { display: grid; place-items: center; font-weight: 900; font-size: 64cqi; line-height: 1; color: var(--dye); opacity: .5; }
+  /* 横書き。--n は1行の文字数 */
+  .flag .name { flex: 1; display: grid; place-items: center; min-height: 0; margin: 2px -3px; text-align: center; word-break: keep-all; overflow-wrap: anywhere;
+    font-weight: 800; font-size: max(13px, min(3.1vh, 100cqi / var(--n))); line-height: 1.15; color: var(--dye); }
+  .flag .state { flex: none; margin: 0 0 3px; padding: 0 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; font-size: clamp(12px, min(2.1vh, 11cqi), 18px); font-weight: 700; line-height: 1.45; color: #f3e3bd; background: var(--monster); }
+  .flag .state.conc, .scene .tags .conc { background: #1f3b57; }
+  .conc b { font-weight: 800; color: #ffd75e; }
+  .flag .wax.new { animation: stamp .6s both; }
+  #main.ready .flag { filter: none; }
+  /* 死亡セーヴの印。成功は緑の丸、失敗は赤い× */
+  .saves { display: inline-flex; align-items: center; gap: .22em; white-space: nowrap; }
+  .saves i { width: 1em; height: 1em; border: .1em solid var(--ink-soft); border-radius: 50%; background: rgba(70, 38, 10, .12); }
+  .saves i.ok { border-color: #33501a; background: #5d8a2b; }
+  .saves i.ng { border-color: #6d120a; background: linear-gradient(45deg, transparent 42%, #fbeecb 42% 58%, transparent 58%), linear-gradient(-45deg, transparent 42%, #fbeecb 42% 58%, transparent 58%), #b3150b; }
+  .saves i.new { animation: stamp .6s both; }
+  .flag .saves { flex: none; justify-content: space-between; padding: 3px 0 2px; font-size: min(2.3vh, 12.5cqi); }
+  .flag .saves span { display: inline-flex; gap: .15em; }
+  @keyframes stamp { from { transform: scale(3.2); opacity: 0; } }
+  .flag .num { flex: none; text-align: center; font-size: clamp(13px, min(2.6vh, 15cqi), 21px); font-weight: 700; line-height: 1.25; font-variant-numeric: lining-nums tabular-nums; }
+  .flag.down { filter: brightness(.66); }
+  .flag.down.active { filter: none; }
+  /* 死亡セーヴの色は残す */
+  .flag.down > :not(.saves) { filter: grayscale(.9); }
+  /* 封蝋。イニシアチブの数字と「次の手番」のボタン */
+  .wax { color: #f7e2c0; background: radial-gradient(circle at 34% 28%, rgba(255, 255, 255, .42), transparent 34%), radial-gradient(circle, transparent 54%, rgba(0, 0, 0, .28) 57%, transparent 64%), var(--dye);
+    border-radius: 47% 53% 50% 50% / 52% 47% 53% 48%; box-shadow: 0 2px 5px rgba(20, 8, 0, .6), inset 0 -3px 6px rgba(0, 0, 0, .35); text-shadow: 0 1px 1px rgba(0, 0, 0, .6); }
+  .flag .wax { position: absolute; z-index: 1; left: 1px; top: 1px; width: 40px; height: 40px; display: grid; place-items: center; font-size: 20px; font-weight: 800; font-variant-numeric: lining-nums; }
+  .bar { position: relative; overflow: hidden; border: 1px solid var(--ink-soft); background: rgba(70, 38, 10, .28); }
+  .bar i { position: absolute; inset: 0; transform-origin: 0 50%; transition: transform .7s ease-out, background-color .5s; background: #5d7431; }
+  .bar.half i { background: #b87b1c; }
+  .bar.low i { background: #a12c1b; }
+  .flag .bar { flex: none; height: 10px; }
+  .flag.hit { animation: hit .5s; }
+  .flag.healed { animation: healed .9s; }
+  @keyframes hit { 20% { transform: translateX(-5px); filter: brightness(1.25) saturate(2); } 45% { transform: translateX(5px); } 70% { transform: translateX(-3px); } }
+  @keyframes healed { 35% { filter: brightness(1.25); } }
+
+  #hero { position: absolute; left: 1.6vw; right: 1.6vw; top: calc(var(--h) + .4vh); bottom: 1.6vh; }
+  .scene { position: absolute; inset: 0; --burn: 70px; animation: lay .55s cubic-bezier(.2, .8, .3, 1) both; }
+  .scene.gone { animation: away .4s ease-in both; }
+  /* 罫と四隅の飾り */
+  .scene .rule { position: absolute; inset: 20px 22px; border: 1.5px solid var(--rule); outline: 1px solid rgba(122, 84, 38, .6); outline-offset: -6px; opacity: .75; pointer-events: none; }
+  .scene .rule i { position: absolute; width: clamp(44px, 9vh, 84px); aspect-ratio: 1; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' fill='none' stroke='%237a5426' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M4 98V30C4 12 12 4 30 4h68M13 80V36c0-15 8-23 23-23h44M13 36c14 0 23 6 23 15s-11 11-13 3M36 13c0 14 6 23 15 23s11-11 3-13'/%3E%3Ccircle cx='46' cy='46' r='2.6' fill='%237a5426'/%3E%3C/svg%3E") 0 0 / 100% no-repeat; }
+  .scene .rule i:nth-child(1) { left: 8px; top: 8px; }
+  .scene .rule i:nth-child(2) { right: 8px; top: 8px; transform: scaleX(-1); }
+  .scene .rule i:nth-child(3) { left: 8px; bottom: 8px; transform: scaleY(-1); }
+  .scene .rule i:nth-child(4) { right: 8px; bottom: 8px; transform: scale(-1); }
+  .scene .art { position: absolute; right: 15vw; top: 30px; bottom: 30px; width: 40vw; display: flex; justify-content: center; align-items: center; }
+  /* 紙に刷った絵に見えるように、紙の色を通す */
+  .scene .art img { max-width: 100%; max-height: 100%; object-fit: contain; mix-blend-mode: multiply; animation: ink .8s .15s both; }
+  .scene .art.letter { font-weight: 900; font-size: min(46vh, 32vw); line-height: 1; color: var(--dye); }
+  .scene .art.letter span { opacity: .55; }
+  .scene.down .art { filter: grayscale(1); }
+  .scene .text { position: absolute; left: 6vw; top: 30px; bottom: 30px; width: 38vw; display: flex; flex-direction: column; justify-content: safe center; overflow: hidden; }
+  .scene h1 { margin: 0 0 1.6vh; font-weight: 900; line-height: 1.14; word-break: keep-all; overflow-wrap: anywhere; color: var(--dye); }
+  .scene .hp { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; font-size: clamp(20px, 3.4vh, 30px); font-weight: 700; font-variant-numeric: lining-nums tabular-nums; }
+  .scene .hp b { font-size: 1.6em; line-height: 1.1; }
+  .scene .hp .bar { flex: 1 0 100%; max-width: 420px; height: 15px; }
+  .scene .ini { margin: 1.4vh 0 0; font-size: clamp(17px, 2.8vh, 24px); font-weight: 600; font-variant-numeric: lining-nums; }
+  .scene .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 1.6vh; }
+  .scene .tags span { padding: 2px 13px; font-size: clamp(16px, 2.6vh, 22px); font-weight: 700; color: #f3e3bd; background: var(--monster); }
+  .scene .saves { gap: .3em; margin-top: 1.4vh; font-size: clamp(18px, 3.1vh, 28px); font-weight: 700; }
+  .scene .saves span { margin-right: .7em; display: inline-flex; align-items: center; gap: .25em; }
+  .scene .notes { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: baseline; margin-top: 1.4vh; font-size: calc(var(--k, 1) * clamp(16px, 2.5vh, 21px)); line-height: 1.4; }
+  .scene .notes span { padding: 0 10px; font-weight: 700; text-align: center; color: #f3e3bd; background: var(--monster); }
+  .scene .notes p { margin: 0; font-weight: 600; }
+  .scene.ready .text { width: auto; right: 6vw; align-items: center; }
+  @keyframes lay { from { opacity: 0; transform: translate(9vw, -3vh) rotate(2.2deg); } }
+  @keyframes away { to { opacity: 0; transform: translate(-12vw, 2vh) rotate(-3deg); } }
+  @keyframes ink { from { opacity: 0; filter: blur(7px); } }
+
+  #next { --dye: #9b2415; position: absolute; z-index: 3; right: 3.4vw; bottom: 6vh; width: clamp(104px, 17vh, 150px); aspect-ratio: 1; border: 0; padding: 0; cursor: pointer;
+    font: 800 clamp(19px, 3.3vh, 28px)/1.25 var(--serif); touch-action: manipulation; transition: transform .12s, filter .2s; }
+  #next:active { transform: scale(.93); }
+  #next:disabled { filter: brightness(.75) saturate(.7); }
+  #next:focus-visible { outline: 3px solid var(--gold); outline-offset: 4px; }
+  #round { position: absolute; z-index: 3; left: 50%; top: calc(var(--h) + .4vh); transform: translate(-50%, 5px); padding: 2px 20px; font-weight: 800; font-size: clamp(15px, 2.6vh, 22px); line-height: 1.5;
+    color: var(--ink); pointer-events: none; isolation: isolate; }
+  #round .paper, #call .paper { z-index: -1; }
+  #call { position: absolute; z-index: 4; inset: 0; display: grid; place-items: center; pointer-events: none; opacity: 0; }
+  #call > div { position: relative; isolation: isolate; --burn: 34px; padding: 2.5vh 9vw; font-weight: 900; font-size: min(14vh, 11vw); line-height: 1.2; color: var(--monster); filter: drop-shadow(0 10px 24px rgba(0, 0, 0, .7)); }
+  #call.go { animation: call 3.8s both; }
+  @keyframes call { 0% { opacity: 0; transform: scale(1.35) rotate(-3deg); } 9%, 88% { opacity: 1; transform: rotate(-1.5deg); } 100% { opacity: 0; transform: rotate(-1.5deg) translateY(-3vh); } }
+  @keyframes fade { 0%, 100% { opacity: 0; } 9%, 88% { opacity: 1; } }
+
+  /* ダメージ・回復の演出。札や手番の人の絵の上に重ねる */
+  .fx { position: absolute; z-index: 5; pointer-events: none; display: grid; place-items: center; }
+  .fx svg { position: absolute; inset: -12%; width: 124%; height: 124%; overflow: visible; filter: drop-shadow(0 0 5px rgba(255, 190, 120, .9)); animation: slash 1.3s both; }
+  .fx b { position: relative; font-family: var(--serif); font-weight: 900; font-size: var(--size); line-height: 1; font-variant-numeric: lining-nums; white-space: nowrap;
+    color: #b3150b; -webkit-text-stroke: .16em #fbeecb; paint-order: stroke fill; filter: drop-shadow(0 3px 6px rgba(0, 0, 0, .7)); animation: pop 2.2s .12s both; }
+  .fx.heal b { color: #43701c; }
+  .fx .flag { width: 100%; height: 100%; min-height: 0; max-width: none; animation: fall 1.1s ease-in both; filter: grayscale(.7); }
+  @keyframes slash { 0% { clip-path: inset(0 100% 100% 0); } 16% { clip-path: inset(0 0 0 0); opacity: 1; } 55% { clip-path: inset(0 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 0; } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(2.4); } 10% { opacity: 1; transform: scale(.9); } 17%, 75% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-40%); } }
+  @keyframes fall { to { transform: translateY(70vh) rotate(24deg); opacity: 0; } }
+
+  /* 画像も公開中のとき: 札を低くして画像を出し、手番が変わるたびに手番の人を上に重ねて出す */
+  #main.battle.with-pic { --h: 28vh; }
+  #main.with-pic .flag .num { display: none; }
+  #main.with-pic .flag .wax { width: 34px; height: 34px; font-size: 18px; }
+  #main.with-pic #round { left: 12px; transform: translate(0, 8px); }
+  #main.with-pic #next { width: clamp(84px, 13vh, 112px); font-size: clamp(16px, 2.5vh, 21px); right: 18px; bottom: 18px; }
+  #main.with-pic #hero { z-index: 1; pointer-events: none; opacity: 0; }
+  #main.with-pic #hero.cut { animation: cut 3.2s both; }
+  @keyframes cut { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
+  @media (orientation: portrait) {
+    #main.battle { --h: 25vh; }
+    #main.battle.with-pic { --h: 20vh; }
+    .scene .art { right: 8vw; left: 8vw; width: auto; top: 46px; bottom: auto; height: 50%; }
+    .scene .art.letter { font-size: min(56vw, 34vh); }
+    .scene .saves { font-size: 3vw; }
+    .scene .notes { padding-right: 22vw; }
+    /* 入りきらない札は横に送れる（手番の人の札は自動で見える所に来る） */
+    .flag { min-width: 140px; }
+    .scene .text { bottom: 20px; top: 58%; left: 9vw; right: 9vw; width: auto; justify-content: flex-start; }
+    .scene.ready .text { top: 0; justify-content: center; }
+    #next { bottom: 5vh; right: 6vw; }
+  }
+  /* 動きを減らす設定の端末では、動かさずに同じ時間だけ出す */
+  @media (prefers-reduced-motion: reduce) { .scene, .scene *, .flag { animation-duration: .01s !important; transition: none !important; } #call.go { animation-name: fade; } .fx * { animation-name: fade !important; } }
+  #off { position: fixed; left: 10px; bottom: 10px; width: 12px; height: 12px; border-radius: 50%; background: #c8604f; }
+  #full { position: fixed; right: 10px; top: 10px; width: 48px; height: 48px; border: 1px solid #3a3127; border-radius: 8px;
+    background: rgba(21, 18, 14, .75); color: #ece3d2; font-size: 24px; line-height: 1; }
+  /* 戦闘画面では札に重ならないように左下へ */
+  #main.battle:not([hidden]) ~ #full { right: auto; top: auto; left: 10px; bottom: 10px; width: 40px; height: 40px; font-size: 20px; opacity: .75; }
+  #main.battle:not([hidden]) ~ #off { left: 58px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<video id="awake" muted playsinline></video>
+<div id="idle" hidden><img class="back" alt="" draggable="false"><img class="front" alt="" draggable="false"></div>
+<div id="main" hidden>
+  <div id="flags" hidden></div>
+  <div id="stage"><img id="pic" alt="" draggable="false" hidden></div>
+  <div id="hero" hidden></div>
+  <div id="round" hidden></div>
+  <button id="next" class="wax" hidden>次の<br>手番</button>
+  <div id="call"></div>
+</div>
+<div id="off" title="つながっていません"></div>
+<button id="full" title="全画面" aria-label="全画面">⛶</button>
+<script src="peerjs.min.js"></script>
+<script>// player.html を Web 版で使うための橋渡し。サーバーの代わりに、DMコンソールから直接受け取る。
+//   player.html#部屋の名前 … 同じ Wi-Fi の DMコンソールへ WebRTC でつなぐ（タブレット）
+//   player.html          … 同じ端末の DMコンソールのウィンドウから受け取る
+// ページ本体は /events・/image/番号・/next/… を使うつもりで書いてあるので、その3つをここで差し替える
+(() => {
+  const room = location.hash.slice(1)
+  const images = new Map() // 番号 → { blob, url }
+  let source = null
+  const id = (u) => Number(String(u).match(/^\/image\/(\d+)/)?.[1])
+  const urlOf = (u) => (u ? images.get(id(u))?.url ?? null : null)
+
+  function receive(m) {
+    if (m.ping) { source?.ping?.(); return }
+    if (!m.state) return
+    for (const [n, blob] of m.blobs) if (!images.has(n)) images.set(n, { blob, url: URL.createObjectURL(blob) })
+    const st = { ...m.state, image: urlOf(m.state.image), idle: urlOf(m.state.idle) }
+    source?.onmessage?.({ data: JSON.stringify(st) })
+    const keep = new Set([id(m.state.image), id(m.state.idle), ...(m.state.battle?.order ?? []).flatMap((e) => [e.art, e.token])])
+    for (const [n, i] of images) if (!keep.has(n)) { URL.revokeObjectURL(i.url); images.delete(n) }
+  }
+
+  /** 同じ端末のウィンドウどうし */
+  function local() {
+    const ch = new BroadcastChannel('dm-player')
+    const me = `${Date.now()}-${Math.random()}`
+    ch.onmessage = ({ data: m }) => {
+      if (m.ping) ch.postMessage({ here: me })
+      if (!m.to || m.to === me) receive(m)
+    }
+    addEventListener('pagehide', () => ch.postMessage({ bye: me }))
+    return { connect: () => ch.postMessage({ hello: me }), send: (m) => ch.postMessage(m) }
+  }
+
+  /** 同じ Wi-Fi のタブレット。connect は、合図が途絶えるたびにページ本体が呼び直す（9秒ごと） */
+  function remote() {
+    let peer = null, conn = null, heard = 0
+    const dial = () => {
+      conn?.close()
+      const c = conn = peer.connect(room, { reliable: true })
+      c.on('open', () => { if (conn === c) { heard = Date.now(); c.send({ hello: 1 }) } else c.close() })
+      c.on('data', (m) => {
+        if (conn !== c) return
+        heard = Date.now()
+        receive(m.blobs ? { ...m, blobs: m.blobs.map(([n, type, bytes]) => [n, new Blob([bytes], { type })]) } : m)
+      })
+      c.on('close', () => { if (conn === c) { conn = null; source?.onerror?.() } })
+    }
+    const connect = () => {
+      if (conn?.open && Date.now() - heard < 8000) { conn.send({ hello: 1 }); return }
+      if (peer?.open) { dial(); return }
+      peer?.destroy()
+      const p = peer = new window.peerjs.Peer({ config: { iceServers: [] } })
+      p.on('open', () => { if (peer === p && !conn?.open) dial() })
+      // 見つからない・仲介サービスと切れた: 次の connect でやり直す。もうつながっていれば、そのまま使いつづける
+      p.on('error', () => { if (!conn?.open) source?.onerror?.() })
+    }
+    addEventListener('pagehide', () => peer?.destroy())
+    return { connect, send: (m) => { if (conn?.open) conn.send(m) } }
+  }
+
+  const link = room ? remote() : local()
+
+  window.EventSource = class {
+    constructor() { source = this; link.connect() }
+    addEventListener(name, f) { if (name === 'ping') this.ping = f }
+    close() { if (source === this) source = null }
+  }
+
+  const real = window.fetch.bind(window)
+  window.fetch = async (u, o) => {
+    const path = String(u)
+    if (path.startsWith('/image/')) {
+      const i = images.get(id(path))
+      return i ? new Response(i.blob) : new Response('', { status: 404 })
+    }
+    const next = path.match(/^\/next\/(\d+)\/(\d+)/)
+    if (next) { link.send({ next: { round: Number(next[1]), id: Number(next[2]) } }); return new Response('') }
+    return real(u, o)
+  }
+})()
+</script>
+<script>
+'use strict'
+const $ = (id) => document.getElementById(id)
+const main = $('main'), stage = $('stage'), pic = $('pic'), flags = $('flags'), hero = $('hero'), round = $('round'), call = $('call'), next = $('next'), off = $('off'), full = $('full')
+
+// ---- 表示 ----
+const idle = $('idle')
+let shown = null, page = null, idleShown = null
+function show(st) {
+  // アプリが新しくなって表示ページが変わったら読み直す
+  if (page !== null && st.page !== page) { location.reload(); return }
+  page = st.page
+  if (st.image !== shown) {
+    shown = st.image
+    pic.hidden = true
+    if (st.image) pic.src = st.image
+    else pic.removeAttribute('src')
+  }
+  if (st.idle !== idleShown) {
+    idleShown = st.idle
+    for (const i of idle.children) st.idle ? (i.src = st.idle) : i.removeAttribute('src')
+  }
+  const b = st.battle
+  idle.hidden = !st.idle || !!st.image || !!b
+  main.hidden = !st.image && !b
+  main.className = `${b ? 'battle' : ''} ${b && st.image ? 'with-pic' : ''}`
+  stage.hidden = !st.image
+  flags.hidden = hero.hidden = !b
+  if (b) showBattle(b, !!st.image)
+  else clearBattle()
+}
+
+// ---- 戦闘画面 ----
+const make = (tag, cls, text) => {
+  const e = document.createElement(tag)
+  if (cls) e.className = cls
+  if (text != null) e.textContent = text
+  return e
+}
+/** 絵は先にぜんぶ受け取っておき、手番が変わったらすぐ出す。番号 → { url, ready } */
+const arts = new Map()
+function loadArt(id) {
+  if (arts.has(id)) return
+  const a = { url: '' }
+  arts.set(id, a)
+  fetch(`/image/${id}`).then((r) => { if (!r.ok) throw r.status; return r.blob() }).then((b) => {
+    if (arts.get(id) !== a) return
+    a.url = URL.createObjectURL(b)
+    if (battle) drawBattle()
+  }).catch(() => setTimeout(() => {
+    if (arts.get(id) !== a) return
+    arts.delete(id)
+    if (battle) keepArts()
+  }, 2000))
+}
+function keepArts() {
+  const want = new Set((battle ? battle.order : []).flatMap((e) => [e.art, e.token]).filter((x) => x != null))
+  for (const [id, a] of arts) if (!want.has(id)) { if (a.url) URL.revokeObjectURL(a.url); arts.delete(id) }
+  want.forEach(loadArt)
+}
+/** 破れた紙の形。縁を細かくぎざぎざにする。大きさが変わっても崩れないように、端からの px で決める */
+function torn(rough = 3, step = 26) {
+  const j = () => (Math.random() ** 2 * rough * 2).toFixed(1)
+  const side = (f) => Array.from({ length: step }, (_, i) => f(((i + Math.random() * .7) / step * 100).toFixed(1)))
+  return `polygon(${[
+    ...side((t) => `${t}% ${j()}px`), ...side((t) => `calc(100% - ${j()}px) ${t}%`),
+    ...side((t) => `${(100 - t).toFixed(1)}% calc(100% - ${j()}px)`), ...side((t) => `${j()}px ${(100 - t).toFixed(1)}%`),
+  ].join(',')})`
+}
+function paper(rough, step) {
+  const p = make('div', 'paper')
+  p.style.setProperty('--torn', torn(rough, step))
+  return p
+}
+const artUrl = (id) => (id == null ? '' : arts.get(id)?.url || '')
+/** 倒れて戦闘から抜けた人。札を落としてからもう出さない */
+const isGone = (e) => e.state === '撃破' || e.state === '死亡'
+const isDown = (e) => ['気絶', '死亡', '撃破'].includes(e.state)
+
+function bar([now, max]) {
+  const r = max > 0 ? Math.max(0, Math.min(1, now / max)) : 0
+  const b = make('div', `bar ${r <= .25 ? 'low' : r <= .5 ? 'half' : ''}`)
+  b.append(make('i'))
+  b.firstChild.style.transform = `scaleX(${r})`
+  return b
+}
+
+/** 精神集中。呪文の名前だけ色を変える */
+function concTag(tag, cls, label, spell) {
+  const t = make(tag, cls, label)
+  t.append(make('b', '', spell))
+  return t
+}
+
+/** 死亡セーヴの印。前（was）より増えた分は、押したように出す */
+function saveMarks([ok, ng], was, words) {
+  const box = make('div', 'saves')
+  const group = (label, n, cls, old) => {
+    const g = make('span', '', words ? label : null)
+    for (let i = 0; i < 3; i++) g.append(make('i', i < n ? `${cls} ${was && i >= old ? 'new' : ''}` : ''))
+    return g
+  }
+  box.title = `死亡セーヴ 成功${ok} 失敗${ng}`
+  box.append(group('成功', ok, 'ok', was?.[0]), group('失敗', ng, 'ng', was?.[1]))
+  if (words) box.prepend(make('span', '', ok >= 3 ? '死亡セーヴ（安定）' : '死亡セーヴ'))
+  return box
+}
+
+// 押す動きは一度だけ（札を並べ替えたときに繰り返さない）
+main.addEventListener('animationend', (e) => { if (e.animationName === 'stamp') e.target.classList.remove('new') })
+
+let pressUrl = '', battle = null, withPic = false, sceneKey = '', calledRound = null, calledAt = 0
+const flagOf = new Map()
+
+function clearBattle() {
+  battle = null
+  sceneKey = ''
+  calledRound = null
+  flagOf.clear()
+  dying.clear()
+  flags.replaceChildren()
+  hero.replaceChildren()
+  hero.className = ''
+  round.hidden = next.hidden = true
+  call.className = ''
+  keepArts()
+}
+
+function showBattle(b, pic) {
+  battle = b
+  withPic = pic
+  keepArts()
+  drawBattle()
+}
+
+const calm = matchMedia('(prefers-reduced-motion: reduce)')
+const gash = (d) => `<path d="${d}" fill="#8e0f08" stroke="#2c0402" stroke-width=".8"/>`
+const ONE = gash('M6 12Q52 40 95 92Q44 56 6 12Z')
+const THREE = gash('M22 4Q56 44 78 96Q42 56 22 4Z') + gash('M2 18Q36 56 54 98Q20 66 2 18Z') + gash('M46 2Q80 36 98 82Q66 46 46 2Z')
+
+const recent = new Map()
+/** 今ある場所 r に重ねて出す。n は HP の増減（0 なら数字なし） */
+function effect(r, n, size, marks, extra, key) {
+  // 続けて同じ向きに変わったら（＋ や − の連打など）、数字を足して1つにまとめる
+  const last = key && recent.get(key)
+  if (last && last.fx.isConnected && last.n * n > 0) { n += last.n; last.fx.remove() }
+  const m = main.getBoundingClientRect()
+  const fx = make('div', `fx ${n > 0 ? 'heal' : ''}`)
+  Object.assign(fx.style, { left: `${r.left - m.left}px`, top: `${r.top - m.top}px`, width: `${r.width}px`, height: `${r.height}px` })
+  fx.style.setProperty('--size', size)
+  if (extra) fx.append(extra)
+  if (n < 0) fx.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${marks}</svg>`)
+  if (n) fx.append(make('b', '', n < 0 ? `−${-n}` : `＋${n}`))
+  main.append(fx)
+  if (key) recent.set(key, { fx, n })
+  setTimeout(() => fx.remove(), 2500)
+}
+
+/** HP の増減。一時HPが減った分もダメージに数える（一時HPが付いただけのときは何も出さない） */
+function hpChange(was, now) {
+  if (!was || !now) return 0
+  const all = now[0] + now[2] - was[0] - was[2]
+  return all < 0 ? all : Math.max(0, now[0] - was[0])
+}
+
+const dying = new Set()
+function dropFlag(id) {
+  dying.delete(id)
+  const f = flagOf.get(id)
+  if (!f || !battle) return
+  const e = battle.order.find((x) => x.id === id)
+  if (e && isGone(e)) {
+    effect(f.el.getBoundingClientRect(), 0, '', '', f.el.cloneNode(true))
+    f.el.remove()
+    flagOf.delete(id)
+  }
+  drawBattle()
+}
+
+function drawBattle() {
+  const { round: n } = battle
+  // 倒された敵・死亡した PC は、演出の間だけ札を残し、落としてからもう出さない（手番の人も。下の大きい紙は手番が終わるまで残る）
+  for (const e of battle.order) {
+    if (!isGone(e) || !flagOf.has(e.id) || dying.has(e.id)) continue
+    dying.add(e.id)
+    setTimeout(() => dropFlag(e.id), 1300)
+  }
+  const order = battle.order.filter((e) => !isGone(e) || dying.has(e.id))
+  const changes = order.map((e) => [e, hpChange(flagOf.get(e.id)?.hp, e.hp)]).filter(([, d]) => d)
+
+  round.hidden = n === 0
+  if (round.dataset.n !== String(n)) {
+    round.dataset.n = n
+    round.replaceChildren(paper(2, 14), `ラウンド ${n}`)
+  }
+  const turn = battle.order.find((e) => e.active)
+  next.hidden = !turn
+  const seen = turn ? `/next/${n}/${turn.id}` : ''
+  if (seen !== pressUrl) { pressUrl = seen; next.disabled = false }
+  if (n > 0 && n !== calledRound) {
+    const d = make('div', '', n === 1 ? '戦闘開始' : `ラウンド ${n}`)
+    d.prepend(paper(6, 34))
+    call.replaceChildren(d)
+    // 途中でつないだときは出さない
+    if (calledRound !== null) { call.className = ''; void call.offsetWidth; call.className = 'go'; calledAt = Date.now() }
+  }
+  calledRound = n
+
+  main.classList.toggle('ready', n === 0)
+  const wasAt = new Map([...flagOf].map(([id, f]) => [id, f.el.offsetLeft - flags.scrollLeft]))
+  // 旗。同じ人の旗は使い回して、HP の動きや手番の移りが見えるようにする
+  for (const [id, f] of flagOf) if (!order.some((e) => e.id === id)) { f.el.remove(); flagOf.delete(id) }
+  order.forEach((e, i) => {
+    let f = flagOf.get(e.id)
+    if (!f) flagOf.set(e.id, f = { el: make('div'), paper: paper(3, 18), hp: null, key: '' })
+    const url = artUrl(e.token)
+    f.el.className = `flag k-${e.kind} ${e.active ? 'active' : ''} ${isDown(e) ? 'down' : ''}`
+    const key = JSON.stringify([e.name, e.state, e.conditions, e.concentration, e.saves, url, !e.hp, e.initiative])
+    if (key !== f.key) {
+      f.key = key
+      f.el.replaceChildren(f.paper)
+      const len = [...e.name].length
+      f.el.style.setProperty('--n', len <= 8 ? Math.max(4, len) : Math.ceil(len / 2) + 1)
+      if (url) { const img = make('img', 'face'); img.src = url; img.alt = ''; f.el.append(img) } else f.el.append(make('div', 'face letter', [...e.name.trim()][0] ?? ''))
+      const name = make('div', 'name', e.name)
+      const tags = [e.state, ...e.conditions].filter((x, j, all) => x && all.indexOf(x) === j)
+      const state = tags.length ? [make('div', 'state', tags.length > 1 ? `${tags[0]} ＋${tags.length - 1}` : tags[0])] : []
+      if (e.concentration) state.push(concTag('div', 'state conc', '集中 ', e.concentration))
+      f.el.append(name, ...state)
+      if (e.hp) {
+        f.el.append(f.num = make('div', 'num'), f.bar = bar(e.hp))
+        // 0 HP の間は、空の HP の線の代わりに死亡セーヴを出す
+        if (e.saves) { f.bar.hidden = true; f.el.append(saveMarks(e.saves, f.saves)) }
+      }
+      f.saves = e.saves
+      if (e.initiative != null) f.el.append(make('div', `wax ${f.ini === null ? 'new' : ''}`, e.initiative))
+      f.ini = e.initiative
+    } else if (e.hp) {
+      const next = bar(e.hp)
+      f.bar.className = next.className
+      f.bar.firstChild.style.transform = next.firstChild.style.transform
+    }
+    if (e.hp) f.num.textContent = `${e.hp[0]}/${e.hp[1]}${e.hp[2] ? `＋${e.hp[2]}` : ''}`
+    const d = hpChange(f.hp, e.hp)
+    if (d) {
+      clearTimeout(f.timer)
+      f.shake = d < 0 ? 'hit' : 'healed'
+      f.timer = setTimeout(() => { f.shake = ''; f.el.classList.remove('hit', 'healed') }, 900)
+    }
+    if (f.shake) f.el.classList.add(f.shake)
+    f.hp = e.hp
+    if (flags.children[i] !== f.el) flags.insertBefore(f.el, flags.children[i] ?? null)
+  })
+
+  for (const [e, d] of changes) effect(flagOf.get(e.id).el.getBoundingClientRect(), d, '10vh', ONE, null, `f${e.id}`)
+
+  // 並びが変わったら、前の場所からすべらせる
+  if (!calm.matches) for (const [id, f] of flagOf) {
+    const dx = wasAt.has(id) ? wasAt.get(id) - (f.el.offsetLeft - flags.scrollLeft) : 0
+    if (Math.abs(dx) > 1) f.el.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: 800, easing: 'cubic-bezier(.3, 0, .2, 1)' })
+  }
+
+  const who = battle.order.find((e) => e.active)
+  const el = who && flagOf.get(who.id)?.el
+  if (el) {
+    flags.scrollTo({ left: el.offsetLeft - (flags.clientWidth - el.offsetWidth) / 2, behavior: 'smooth' })
+  }
+  // 手番の人（始まる前は呼びかけ）。人が変わったときだけ入れかえの動きを付ける
+  const key = who ? `${n}:${who.id}` : n === 0 ? 'ready' : ''
+  const scene = who ? turnScene(who) : n === 0 ? readyScene() : null
+  const old = hero.querySelector('.scene:not(.gone)')
+  if (key === sceneKey && old) {
+    const d = who && changes.find(([e]) => e === who)?.[1]
+    if (d && !withPic) {
+      effect((old.querySelector('.art') ?? old).getBoundingClientRect(), d, '24vh', THREE, null, `h${who.id}`)
+      if (d < 0 && !calm.matches) hero.animate([0, -14, 12, -9, 6, -3, 0].map((x) => ({ transform: `translateX(${x}px) rotate(${x / 18}deg)` })), 480)
+    }
+    if (scene && old.dataset.look !== scene.dataset.look) {
+      // 中身だけ変わった（HP・状態・絵が届いた）
+      old.className = scene.className
+      old.dataset.look = scene.dataset.look
+      const same = old.dataset.art === scene.dataset.art
+      old.dataset.art = scene.dataset.art
+      if (same) old.querySelector('.text')?.replaceChildren(...scene.querySelector('.text').childNodes)
+      else old.replaceChildren(...scene.childNodes)
+      old.style.animation = 'none'
+      fitText(old)
+    }
+    return
+  }
+  sceneKey = key
+  if (old) { old.style.animation = ''; old.classList.add('gone'); setTimeout(() => old.remove(), 400) }
+  if (scene) { hero.append(scene); fitText(scene) }
+  // 画像の上に重ねるのは、手番が始まったときの数秒だけ
+  hero.className = ''
+  if (withPic && who) {
+    // ラウンドの知らせが重なる間は、その分だけ長く出す
+    hero.style.animationDuration = call.className && Date.now() - calledAt < 100 ? '6.6s' : ''
+    void hero.offsetWidth
+    hero.className = 'cut'
+  }
+}
+
+function bigName(text) {
+  const h = make('h1', '', text)
+  const n = [...text].length
+  h.style.fontSize = `calc(var(--k, 1) * clamp(28px, min(11vh, ${(n > 8 ? 3.5 : 33 / n).toFixed(1)}vw), 110px))`
+  return h
+}
+
+/** 文字が紙からはみ出すときは、名前と説明を小さくする */
+function fitText(scene) {
+  const t = scene?.querySelector('.text')
+  if (!t) return
+  for (const k of [1, .9, .8, .7, .6]) {
+    t.style.setProperty('--k', k)
+    if (t.scrollHeight <= t.clientHeight) break
+  }
+}
+
+function frame() {
+  const f = make('div', 'rule')
+  f.append(make('i'), make('i'), make('i'), make('i'))
+  return f
+}
+
+// 次の手番へ。進めるのはコンソールで、手番が変わった知らせが届いたら画面が変わる
+next.onclick = () => {
+  next.disabled = true
+  const url = pressUrl
+  const again = () => { if (pressUrl === url) next.disabled = false }
+  fetch(url, { method: 'POST', headers: { 'X-Player': '1' } }).then(() => setTimeout(again, 1500), again)
+}
+
+function turnScene(e) {
+  const s = make('div', `scene k-${e.kind} ${isDown(e) ? 'down' : ''}`)
+  const url = artUrl(e.art)
+  s.append(paper(6, 60), frame())
+  if (url) {
+    const art = make('div', 'art'), img = make('img'); img.src = url; img.alt = ''
+    // 小さい絵は2倍まで引き伸ばす
+    img.onload = () => {
+      const k = Math.min(2, art.clientWidth / img.naturalWidth, art.clientHeight / img.naturalHeight)
+      if (k > 1) img.style.width = `${img.naturalWidth * k}px`
+    }
+    art.append(img)
+    s.append(art)
+  } else {
+    const a = make('div', 'art letter')
+    a.append(make('span', '', [...e.name.trim()][0] ?? ''))
+    s.append(a)
+  }
+  const t = make('div', 'text')
+  t.append(bigName(e.name))
+  if (e.hp) {
+    const hp = make('div', 'hp')
+    hp.append(make('span', '', 'HP '), make('b', '', e.hp[0]), make('span', '', `/ ${e.hp[1]}${e.hp[2] ? `（＋${e.hp[2]}）` : ''}`), bar(e.hp))
+    t.append(hp)
+  }
+  if (e.initiative != null) t.append(make('p', 'ini', `イニシアチブ ${e.initiative}`))
+  // 効果の説明がある状態は、札の横に説明を付けて1行ずつ。倒れた人には付けない
+  const note = (x) => (isGone(e) ? '' : e.notes?.[e.conditions.indexOf(x)] ?? '')
+  const all = [...new Set([e.state, ...e.conditions].filter(Boolean))]
+  const tags = all.filter((x) => !note(x)), noted = all.filter(note)
+  if (e.saves) t.append(saveMarks(e.saves, null, true))
+  if (tags.length || e.concentration) {
+    const d = make('div', 'tags')
+    d.append(...tags.map((x) => make('span', '', x)))
+    if (e.concentration) d.append(concTag('span', 'conc', '精神集中：', e.concentration))
+    t.append(d)
+  }
+  if (noted.length) {
+    const d = make('div', 'notes')
+    for (const x of noted) d.append(make('span', '', x), make('p', '', note(x)))
+    t.append(d)
+  }
+  s.append(t)
+  s.dataset.art = url
+  s.dataset.look = JSON.stringify([e, url])
+  return s
+}
+
+function readyScene() {
+  const s = make('div', 'scene ready k-monster')
+  s.append(paper(6, 60), frame())
+  const t = make('div', 'text')
+  t.append(bigName('イニシアチブを振ろう'))
+  s.append(t)
+  s.dataset.look = 'ready'
+  return s
+}
+
+// ---- 拡大・移動（ピンチ、ドラッグ、ホイール。2回たたくと元の大きさ） ----
+let base = 1, scale = 1, x = 0, y = 0
+const size = () => [pic.naturalWidth * scale, pic.naturalHeight * scale]
+function place() {
+  const [w, h] = size(), W = stage.clientWidth, H = stage.clientHeight
+  // 画面より小さい向きは真ん中、大きい向きは端が中に入らないところまで
+  x = w <= W ? (W - w) / 2 : Math.min(0, Math.max(W - w, x))
+  y = h <= H ? (H - h) / 2 : Math.min(0, Math.max(H - h, y))
+  pic.style.transform = `translate(${x}px, ${y}px) scale(${scale})`
+}
+function fit() {
+  if (!shown || !pic.naturalWidth || !stage.clientWidth) return
+  base = scale = Math.min(stage.clientWidth / pic.naturalWidth, stage.clientHeight / pic.naturalHeight)
+  place()
+}
+function zoom(to, cx, cy) {
+  const s = Math.min(base * 8, Math.max(base, to))
+  x = cx - (cx - x) * s / scale
+  y = cy - (cy - y) * s / scale
+  scale = s
+  place()
+}
+pic.onload = () => { pic.hidden = false; fit() }
+// 読めなかったら（通信が途切れたなど）少し待ってもう一度
+pic.onerror = () => { const want = shown; if (want) setTimeout(() => { if (shown === want) pic.src = `${want}?${Date.now()}` }, 2000) }
+new ResizeObserver(fit).observe(stage)
+
+const touches = new Map()
+const at = (e) => { const r = stage.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top } }
+const spread = () => {
+  const [a, b] = [...touches.values()]
+  return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }
+}
+let lastTap = 0, moved = 0
+stage.addEventListener('pointerdown', (e) => {
+  stage.setPointerCapture(e.pointerId)
+  touches.set(e.pointerId, at(e))
+  if (touches.size === 1) moved = 0
+})
+stage.addEventListener('pointermove', (e) => {
+  const was = touches.get(e.pointerId)
+  if (!was) return
+  const now = at(e)
+  if (touches.size === 1) {
+    moved += Math.hypot(now.x - was.x, now.y - was.y)
+    x += now.x - was.x; y += now.y - was.y
+    touches.set(e.pointerId, now)
+    place()
+  } else if (touches.size === 2) {
+    moved = 99
+    const a = spread()
+    touches.set(e.pointerId, now)
+    const b = spread()
+    x += b.x - a.x; y += b.y - a.y
+    zoom(scale * b.d / a.d, b.x, b.y)
+  }
+})
+const up = (e) => {
+  if (!touches.delete(e.pointerId) || touches.size || moved > 12 || e.type !== 'pointerup') return
+  const t = Date.now()
+  if (t - lastTap < 350) { fit(); lastTap = 0 } else lastTap = t
+}
+stage.addEventListener('pointerup', up)
+stage.addEventListener('pointercancel', up)
+stage.addEventListener('wheel', (e) => { const p = at(e); zoom(scale * (e.deltaY < 0 ? 1.2 : 1 / 1.2), p.x, p.y) }, { passive: true })
+
+// ---- 受信。切れたら自動でつなぎ直す ----
+let es, heard = 0
+function connect() {
+  es?.close()
+  heard = Date.now()
+  es = new EventSource('/events')
+  const alive = () => { heard = Date.now(); off.hidden = true }
+  es.onmessage = (e) => { alive(); show(JSON.parse(e.data)) }
+  es.addEventListener('ping', alive)
+  es.onerror = () => { off.hidden = false }
+}
+connect()
+// 3秒ごとに届くはずの合図が途絶えたら、つなぎ直す（Wi-Fi が切れてもブラウザが気づかないことがある）
+setInterval(() => { if (Date.now() - heard > 9000) { off.hidden = false; connect() } }, 2000)
+
+// ---- 画面を消さない ----
+// Wake Lock は https でしか使えないので、http で開いたときは真っ黒な動画を流しつづけて代わりにする
+const video = $('awake')
+let lock = null
+async function keepAwake() {
+  if (document.visibilityState !== 'visible') return
+  if (navigator.wakeLock) {
+    try { if (!lock || lock.released) lock = await navigator.wakeLock.request('screen'); return } catch { /* 動画で代わりにする */ }
+  }
+  try {
+    if (!video.srcObject) {
+      const c = document.createElement('canvas')
+      c.width = c.height = 16
+      const g = c.getContext('2d')
+      const draw = () => { g.fillStyle = '#000'; g.fillRect(0, 0, 16, 16) }
+      draw()
+      video.srcObject = c.captureStream(1)
+      setInterval(draw, 1000)
+    }
+    await video.play()
+  } catch { /* 使えない端末では、端末の画面消灯の設定で補う */ }
+}
+keepAwake()
+document.addEventListener('visibilitychange', keepAwake)
+document.addEventListener('pointerdown', keepAwake)
+
+// ---- 全画面 ----
+const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)')
+const syncFull = () => { full.hidden = !!document.fullscreenElement || standalone.matches || !document.documentElement.requestFullscreen }
+full.onclick = () => document.documentElement.requestFullscreen({ navigationUI: 'hide' }).catch(() => {})
+document.addEventListener('fullscreenchange', syncFull)
+syncFull()
+</script>
+</body>
+</html>
