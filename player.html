@@ -31,6 +31,33 @@
   #idle .front { object-fit: contain; }
   @keyframes appear { from { opacity: 0; } }
   #main { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* ---- PC の一覧: 何も公開していないときに出しておく。1人1枚の羊皮紙を横に並べる ---- */
+  #party { position: fixed; inset: 0; display: flex; justify-content: center; gap: clamp(8px, 1.4vw, 24px); padding: clamp(8px, 2.2vh, 24px) clamp(8px, 1.6vw, 28px); overflow: hidden; animation: appear .6s both;
+    background: radial-gradient(90% 90% at 50% 45%, transparent 30%, rgba(8, 4, 1, .75)), var(--wood); font-family: var(--serif); color: var(--ink); }
+  .pcard { position: relative; flex: 1 1 0; min-width: 0; max-width: 62vh; display: flex; flex-direction: column; padding: clamp(12px, 2.2vh, 24px); container-type: inline-size; --dye: var(--pc); }
+  .pcard > * { position: relative; flex: none; }
+  .pcard > .paper { position: absolute; --burn: 26px; }
+  .pcard .pic { flex: 1 1 0; min-height: 0; overflow: hidden; border: 2px solid var(--rule); outline: 1px solid rgba(122, 84, 38, .6); outline-offset: 3px; }
+  .pcard .pic img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: 50% 0; mix-blend-mode: multiply; -webkit-user-drag: none; }
+  .pcard .pic.letter { display: grid; place-items: center; font-weight: 900; font-size: min(60cqi, 30vh); line-height: 1; color: var(--dye); background: rgba(70, 38, 10, .1); }
+  .pcard .pic.letter > span { opacity: .45; }
+  .pcard.down .pic img { filter: grayscale(.9) brightness(.7); }
+  /* 状態は絵の下の端に重ねる（付いたり消えたりしても、ほかの場所が動かない） */
+  .pcard .over { position: absolute; left: 2px; right: 2px; bottom: 2px; display: flex; flex-wrap: wrap; gap: 5px; padding: 6px; }
+  .pcard .over > span { padding: 0 10px; font-size: clamp(14px, min(2.8vh, 7cqi), 24px); font-weight: 700; line-height: 1.5; color: #f3e3bd; background: var(--monster); }
+  .pcard .over > .conc { background: #1f3b57; }
+  .pcard h2 { margin: 1.4vh 0 0; text-align: center; white-space: nowrap; font-weight: 900; height: min(7vh, 55px); line-height: min(7vh, 55px); color: var(--dye); font-size: min(5.6vh, 44px, 96cqi / var(--n)); }
+  .pcard .sub { margin: 0 0 1vh; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(12px, min(2.5vh, 5.4cqi), 20px); font-weight: 600; color: var(--ink-soft); }
+  .pcard .hp { position: relative; height: clamp(26px, 5.4vh, 44px); }
+  .pcard .hp .bar { height: 100%; }
+  .pcard .hp b { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(16px, 3.6vh, 30px); font-weight: 900; line-height: 1; font-variant-numeric: lining-nums tabular-nums; color: #fff8e4; text-shadow: 0 0 3px #1d0f04, 0 0 3px #1d0f04, 0 1px 4px #1d0f04; }
+  .pcard .hp .saves { position: absolute; inset: 0; justify-content: center; gap: 1em; font-size: min(3vh, 7cqi); background: var(--parch); }
+  .pcard .hp .saves span { display: inline-flex; gap: .2em; }
+  .pcard .nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 1.2vh 0 0; text-align: center; }
+  .pcard .nums > div + div { border-left: 1px solid var(--rule); }
+  .pcard .nums small { display: block; white-space: nowrap; font-size: clamp(11px, min(2.1vh, 5cqi), 17px); font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
+  .pcard .nums b { display: block; white-space: nowrap; font-size: clamp(17px, min(4.4vh, 10.5cqi), 36px); font-weight: 900; line-height: 1.15; font-variant-numeric: lining-nums; }
   #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
   #pic { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; -webkit-user-drag: none; }
 
@@ -158,6 +185,9 @@
   @keyframes cut { 0% { opacity: 0; } 8%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
   @media (orientation: portrait) {
+    #party { align-items: center; }
+    .pcard { height: min(100%, 76vw); }
+    .pcard h2 { height: 5vw; line-height: 5vw; }
     #main.battle { --h: 25vh; }
     #main.battle.with-pic { --h: 20vh; }
     .scene .art { right: 8vw; left: 8vw; width: auto; top: 46px; bottom: auto; height: 50%; }
@@ -178,12 +208,14 @@
   /* 戦闘画面では札に重ならないように左下へ */
   #main.battle:not([hidden]) ~ #full { right: auto; top: auto; left: 10px; bottom: 10px; width: 40px; height: 40px; font-size: 20px; opacity: .75; }
   #main.battle:not([hidden]) ~ #off { left: 58px; }
+  #party:not([hidden]) ~ #full { width: 34px; height: 34px; right: 4px; top: 4px; font-size: 17px; opacity: .6; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <video id="awake" muted playsinline></video>
 <div id="idle" hidden><img class="back" alt="" draggable="false"><img class="front" alt="" draggable="false"></div>
+<div id="party" hidden></div>
 <div id="main" hidden>
   <div id="flags" hidden></div>
   <div id="stage"><img id="pic" alt="" draggable="false" hidden></div>
@@ -212,7 +244,7 @@
     for (const [n, blob] of m.blobs) if (!images.has(n)) images.set(n, { blob, url: URL.createObjectURL(blob) })
     const st = { ...m.state, image: urlOf(m.state.image), idle: urlOf(m.state.idle) }
     source?.onmessage?.({ data: JSON.stringify(st) })
-    const keep = new Set([id(m.state.image), id(m.state.idle), ...(m.state.battle?.order ?? []).flatMap((e) => [e.art, e.token])])
+    const keep = new Set([id(m.state.image), id(m.state.idle), ...(m.state.battle?.order ?? []).flatMap((e) => [e.art, e.token]), ...(m.state.party ?? []).map((e) => e.art)])
     for (const [n, i] of images) if (!keep.has(n)) { URL.revokeObjectURL(i.url); images.delete(n) }
   }
 
@@ -279,7 +311,7 @@
 <script>
 'use strict'
 const $ = (id) => document.getElementById(id)
-const main = $('main'), stage = $('stage'), pic = $('pic'), flags = $('flags'), hero = $('hero'), round = $('round'), call = $('call'), next = $('next'), off = $('off'), full = $('full')
+const main = $('main'), stage = $('stage'), pic = $('pic'), flags = $('flags'), hero = $('hero'), round = $('round'), call = $('call'), next = $('next'), party = $('party'), off = $('off'), full = $('full')
 
 // ---- 表示 ----
 const idle = $('idle')
@@ -299,13 +331,73 @@ function show(st) {
     for (const i of idle.children) st.idle ? (i.src = st.idle) : i.removeAttribute('src')
   }
   const b = st.battle
-  idle.hidden = !st.idle || !!st.image || !!b
+  // 画像か戦闘画面を公開している間は、そちらに切り替わる。どちらもなければ PC の一覧、それもなければ待機画像
+  members = st.party?.length ? st.party : null
+  party.hidden = !members || !!st.image || !!b
+  idle.hidden = !st.idle || !!st.image || !!b || !!members
   main.hidden = !st.image && !b
   main.className = `${b ? 'battle' : ''} ${b && st.image ? 'with-pic' : ''}`
   stage.hidden = !st.image
   flags.hidden = hero.hidden = !b
   if (b) showBattle(b, !!st.image)
   else clearBattle()
+  drawParty()
+}
+
+// ---- PC の一覧 ----
+let members = null
+const cards = new Map()
+function drawParty() {
+  const list = members ?? []
+  keepArts()
+  for (const [id, c] of cards) if (!list.some((e) => e.id === id)) { c.el.remove(); cards.delete(id) }
+  const changes = []
+  list.forEach((e, i) => {
+    let c = cards.get(e.id)
+    if (!c) {
+      cards.set(e.id, c = { el: make('div'), pic: make('div'), over: make('div', 'over'), name: make('h2'), sub: make('p', 'sub'), hp: make('div', 'hp'), num: make('b'), nums: make('div', 'nums'), url: null })
+      c.el.append(paper(5, 44), c.pic, c.name, c.sub, c.hp, c.nums)
+    }
+    c.el.className = `pcard ${isDown(e) ? 'down' : ''}`
+    const url = artUrl(e.art)
+    if (c.url !== url || c.letter !== e.name) {
+      c.url = url
+      c.letter = e.name
+      c.pic.className = url ? 'pic' : 'pic letter'
+      let x
+      if (url) { x = make('img'); x.src = url; x.alt = '' } else x = make('span', '', [...e.name.trim()][0] ?? '')
+      c.pic.replaceChildren(x, c.over)
+    }
+    c.name.textContent = e.name
+    c.name.style.setProperty('--n', Math.max(5, [...e.name].length))
+    c.sub.textContent = e.sub
+    c.over.replaceChildren(...[...new Set([e.state, ...e.conditions].filter(Boolean))].map((x) => make('span', '', x)), ...(e.concentration ? [concTag('span', 'conc', '集中 ', e.concentration)] : []))
+    c.hp.hidden = !e.hp
+    if (e.hp) {
+      const b = bar(e.hp)
+      if (!c.bar) { c.bar = b; c.hp.append(b, c.num) }
+      c.bar.className = b.className
+      c.bar.firstChild.style.transform = b.firstChild.style.transform
+      c.num.textContent = `HP ${e.hp[0]}/${e.hp[1]}${e.hp[2] ? `＋${e.hp[2]}` : ''}`
+      // 0 HP の間は、HP の代わりに死亡セーヴを出す
+      if (JSON.stringify(e.saves) !== JSON.stringify(c.saves)) {
+        c.marks?.remove()
+        c.marks = e.saves ? saveMarks(e.saves, c.saves) : null
+        if (c.marks) c.hp.append(c.marks)
+      }
+      c.saves = e.saves
+      const d = hpChange(c.was, e.hp)
+      if (d && !party.hidden) changes.push([c, d, e.id])
+    }
+    c.was = e.hp
+    c.nums.replaceChildren(...[['AC', e.ac], ['受動知覚', e.perception], [e.squares ? `移動 ${e.squares}` : '移動', e.speed]].map(([k, v]) => {
+      const n = make('div')
+      n.append(make('small', '', k), make('b', '', v === '' || v == null ? '—' : v))
+      return n
+    }))
+    if (party.children[i] !== c.el) party.insertBefore(c.el, party.children[i] ?? null)
+  })
+  for (const [c, d, id] of changes) effect(c.pic.getBoundingClientRect(), d, '16vh', THREE, null, `p${id}`)
 }
 
 // ---- 戦闘画面 ----
@@ -325,14 +417,15 @@ function loadArt(id) {
     if (arts.get(id) !== a) return
     a.url = URL.createObjectURL(b)
     if (battle) drawBattle()
+    if (members) drawParty()
   }).catch(() => setTimeout(() => {
     if (arts.get(id) !== a) return
     arts.delete(id)
-    if (battle) keepArts()
+    if (battle || members) keepArts()
   }, 2000))
 }
 function keepArts() {
-  const want = new Set((battle ? battle.order : []).flatMap((e) => [e.art, e.token]).filter((x) => x != null))
+  const want = new Set([...(battle ? battle.order : []).flatMap((e) => [e.art, e.token]), ...(members ?? []).map((e) => e.art)].filter((x) => x != null))
   for (const [id, a] of arts) if (!want.has(id)) { if (a.url) URL.revokeObjectURL(a.url); arts.delete(id) }
   want.forEach(loadArt)
 }
@@ -385,7 +478,7 @@ function saveMarks([ok, ng], was, words) {
 }
 
 // 押す動きは一度だけ（札を並べ替えたときに繰り返さない）
-main.addEventListener('animationend', (e) => { if (e.animationName === 'stamp') e.target.classList.remove('new') })
+for (const box of [main, party]) box.addEventListener('animationend', (e) => { if (e.animationName === 'stamp') e.target.classList.remove('new') })
 
 let pressUrl = '', battle = null, withPic = false, sceneKey = '', calledRound = null, calledAt = 0
 const flagOf = new Map()
@@ -422,14 +515,15 @@ function effect(r, n, size, marks, extra, key) {
   // 続けて同じ向きに変わったら（＋ や − の連打など）、数字を足して1つにまとめる
   const last = key && recent.get(key)
   if (last && last.fx.isConnected && last.n * n > 0) { n += last.n; last.fx.remove() }
-  const m = main.getBoundingClientRect()
+  const host = party.hidden ? main : party
+  const m = host.getBoundingClientRect()
   const fx = make('div', `fx ${n > 0 ? 'heal' : ''}`)
   Object.assign(fx.style, { left: `${r.left - m.left}px`, top: `${r.top - m.top}px`, width: `${r.width}px`, height: `${r.height}px` })
   fx.style.setProperty('--size', size)
   if (extra) fx.append(extra)
   if (n < 0) fx.insertAdjacentHTML('beforeend', `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${marks}</svg>`)
   if (n) fx.append(make('b', '', n < 0 ? `−${-n}` : `＋${n}`))
-  main.append(fx)
+  host.append(fx)
   if (key) recent.set(key, { fx, n })
   setTimeout(() => fx.remove(), 2500)
 }
