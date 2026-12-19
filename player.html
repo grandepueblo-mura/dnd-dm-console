@@ -54,10 +54,15 @@
   .pcard .hp b { position: absolute; inset: 0; display: grid; place-items: center; font-size: clamp(16px, 3.6vh, 30px); font-weight: 900; line-height: 1; font-variant-numeric: lining-nums tabular-nums; color: #fff8e4; text-shadow: 0 0 3px #1d0f04, 0 0 3px #1d0f04, 0 1px 4px #1d0f04; }
   .pcard .hp .saves { position: absolute; inset: 0; justify-content: center; gap: 1em; font-size: min(3vh, 7cqi); background: var(--parch); }
   .pcard .hp .saves span { display: inline-flex; gap: .2em; }
-  .pcard .nums { display: grid; grid-template-columns: repeat(3, 1fr); margin: 1.2vh 0 0; text-align: center; }
+  .pcard .nums { display: grid; grid-template-columns: 1fr 1fr; margin: 1.1vh 0 0; text-align: center; }
   .pcard .nums > div + div { border-left: 1px solid var(--rule); }
-  .pcard .nums small { display: block; white-space: nowrap; font-size: clamp(11px, min(2.1vh, 5cqi), 17px); font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
+  .pcard .nums > div { display: flex; align-items: baseline; justify-content: center; gap: .5em; }
+  .pcard .nums small { display: block; white-space: nowrap; font-size: clamp(11px, min(2.4vh, 5.2cqi), 20px); font-weight: 600; line-height: 1.3; color: var(--ink-soft); }
   .pcard .nums b { display: block; white-space: nowrap; font-size: clamp(17px, min(4.4vh, 10.5cqi), 36px); font-weight: 900; line-height: 1.15; font-variant-numeric: lining-nums; }
+  /* 習熟している技能。2つずつ2段 */
+  .pcard .skills { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1em; margin: .9vh 0 0; padding: .8vh .3em 0; border-top: 1px solid var(--rule); font-size: clamp(12px, min(2.9vh, 5.6cqi), 24px); font-weight: 700; line-height: 1.4; }
+  .pcard .skills span { display: flex; justify-content: space-between; white-space: nowrap; }
+  .pcard .skills b { font-weight: 900; color: var(--dye); font-variant-numeric: lining-nums tabular-nums; }
   #stage { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
   #pic { position: absolute; left: 0; top: 0; transform-origin: 0 0; max-width: none; -webkit-user-drag: none; }
 
@@ -355,8 +360,8 @@ function drawParty() {
   list.forEach((e, i) => {
     let c = cards.get(e.id)
     if (!c) {
-      cards.set(e.id, c = { el: make('div'), pic: make('div'), over: make('div', 'over'), name: make('h2'), sub: make('p', 'sub'), hp: make('div', 'hp'), num: make('b'), nums: make('div', 'nums'), url: null })
-      c.el.append(paper(5, 44), c.pic, c.name, c.sub, c.hp, c.nums)
+      cards.set(e.id, c = { el: make('div'), pic: make('div'), over: make('div', 'over'), name: make('h2'), sub: make('p', 'sub'), hp: make('div', 'hp'), num: make('b'), nums: make('div', 'nums'), skills: make('div', 'skills'), url: null })
+      c.el.append(paper(5, 44), c.pic, c.name, c.sub, c.hp, c.nums, c.skills)
     }
     c.el.className = `pcard ${isDown(e) ? 'down' : ''}`
     const url = artUrl(e.art)
@@ -390,9 +395,15 @@ function drawParty() {
       if (d && !party.hidden) changes.push([c, d, e.id])
     }
     c.was = e.hp
-    c.nums.replaceChildren(...[['AC', e.ac], ['受動知覚', e.perception], [e.squares ? `移動 ${e.squares}` : '移動', e.speed]].map(([k, v]) => {
+    c.nums.replaceChildren(...[['AC', e.ac], ['受動知覚', e.perception]].map(([k, v]) => {
       const n = make('div')
       n.append(make('small', '', k), make('b', '', v === '' || v == null ? '—' : v))
+      return n
+    }))
+    c.skills.hidden = !e.skills.length
+    c.skills.replaceChildren(...e.skills.map((x) => {
+      const n = make('span', '', x.name)
+      n.append(make('b', '', x.mod < 0 ? `−${-x.mod}` : `＋${x.mod}`))
       return n
     }))
     if (party.children[i] !== c.el) party.insertBefore(c.el, party.children[i] ?? null)
