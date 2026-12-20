@@ -1,6 +1,6 @@
 // Web 版の裏方。(1) アプリ本体を覚えてオフラインでも開けるようにする (2) 素材の画像と音を、ブラウザの中の保存場所から渡す
-const CACHE = 'dm-console-132a75af9d8b'
-const FILES = ["assets/bundler-k0EiemO-.js","assets/index-Bslguwl7.js","assets/index-D49GFY9G.css","assets/main-C2902ffM.css","assets/main-JnJ0QZ6J.js","assets/sqlite.worker-8Jn_--Pa.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","assets/sqlite3-worker1-Bs7hAJ0B.js","icon.png","index.html","manifest.webmanifest","peerjs.min.js","player.html"]
+const CACHE = 'dm-console-0e9d344c917e'
+const FILES = ["assets/bundler-xw2hr3q6.js","assets/index-D49GFY9G.css","assets/index-cVPW1dyl.js","assets/main-C2902ffM.css","assets/main-CVISdzHG.js","assets/sqlite.worker-8Jn_--Pa.js","assets/sqlite3-1OfyVWLO.wasm","assets/sqlite3-opfs-async-proxy-DZfWh9lZ.js","assets/sqlite3-worker1-Bs7hAJ0B.js","icon.png","index.html","manifest.webmanifest","peerjs.min.js","player.html"]
 const BASE = new URL('./', self.location.href).href
 
 self.addEventListener('install', (e) => {
