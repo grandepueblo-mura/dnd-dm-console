@@ -395,7 +395,7 @@ function drawParty() {
       if (d && !party.hidden) changes.push([c, d, e.id])
     }
     c.was = e.hp
-    c.nums.replaceChildren(...[['AC', e.ac], ['受動知覚', e.perception]].map(([k, v]) => {
+    c.nums.replaceChildren(...[['AC', e.ac]].map(([k, v]) => {
       const n = make('div')
       n.append(make('small', '', k), make('b', '', v === '' || v == null ? '—' : v))
       return n
